@@ -2,14 +2,11 @@
 
 import { fabric } from "fabric";
 import debounce from "lodash.debounce";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ResponseType } from "@/features/projects/api/use-get-project";
-import { useUpdateProject } from "@/features/projects/api/use-update-project";
-
-import { 
-  ActiveTool, 
-  selectionDependentTools
+import {
+  ActiveTool,
+  selectionDependentTools,
 } from "@/features/editor/types";
 import { Navbar } from "@/features/editor/components/navbar";
 import { Footer } from "@/features/editor/components/footer";
@@ -23,33 +20,114 @@ import { StrokeWidthSidebar } from "@/features/editor/components/stroke-width-si
 import { OpacitySidebar } from "@/features/editor/components/opacity-sidebar";
 import { TextSidebar } from "@/features/editor/components/text-sidebar";
 import { FontSidebar } from "@/features/editor/components/font-sidebar";
-import { ImageSidebar } from "@/features/editor/components/image-sidebar";
 import { FilterSidebar } from "@/features/editor/components/filter-sidebar";
 import { DrawSidebar } from "@/features/editor/components/draw-sidebar";
-import { AiSidebar } from "@/features/editor/components/ai-sidebar";
-import { TemplateSidebar } from "@/features/editor/components/template-sidebar";
-import { RemoveBgSidebar } from "@/features/editor/components/remove-bg-sidebar";
 import { SettingsSidebar } from "@/features/editor/components/settings-sidebar";
 
-interface EditorProps {
-  initialData: ResponseType["data"];
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+interface StoredProject {
+  id: string;
+  json?: string;
+  height: number;
+  width: number;
+}
+
+const DEFAULT_PROJECT: StoredProject = {
+  id: "local-project",
+  height: 1080,
+  width: 1080,
 };
 
-export const Editor = ({ initialData }: EditorProps) => {
-  const { mutate } = useUpdateProject(initialData.id);
+const STORAGE_KEY = "canvas-editor-state";
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const debouncedSave = useCallback(
-    debounce(
-      (values: { 
-        json: string,
-        height: number,
-        width: number,
-      }) => {
-        mutate(values);
+export const Editor = () => {
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const statusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const [initialData] = useState<StoredProject>(() => {
+    if (typeof window === "undefined") {
+      return DEFAULT_PROJECT;
+    }
+
+    try {
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return {
+          id: parsed.id ?? DEFAULT_PROJECT.id,
+          json: parsed.json,
+          height: parsed.height ?? DEFAULT_PROJECT.height,
+          width: parsed.width ?? DEFAULT_PROJECT.width,
+        };
+      }
+    } catch {
+      // ignore parsing errors and fall back to defaults
+    }
+
+    return DEFAULT_PROJECT;
+  });
+
+  const saveToStorage = useCallback(
+    (values: { json: string; height: number; width: number }) => {
+      if (typeof window === "undefined") {
+        return;
+      }
+
+      setSaveStatus("saving");
+
+      try {
+        const payload: StoredProject = {
+          id: initialData.id,
+          json: values.json,
+          height: values.height,
+          width: values.width,
+        };
+
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+
+        if (statusTimeoutRef.current) {
+          clearTimeout(statusTimeoutRef.current);
+        }
+
+        statusTimeoutRef.current = setTimeout(() => {
+          setSaveStatus("saved");
+        }, 300);
+      } catch {
+        setSaveStatus("error");
+      }
     },
-    500
-  ), [mutate]);
+    [initialData.id],
+  );
+
+  const debouncedSave = useMemo(
+    () =>
+      debounce(
+        (values: { json: string; height: number; width: number }) => {
+          saveToStorage(values);
+        },
+        500,
+      ),
+    [saveToStorage],
+  );
+
+  useEffect(() => {
+    if (initialData.json) {
+      setSaveStatus("saved");
+    }
+  }, [initialData.json]);
+
+  useEffect(
+    () => () => {
+      debouncedSave.cancel();
+
+      if (statusTimeoutRef.current) {
+        clearTimeout(statusTimeoutRef.current);
+      }
+    },
+    [debouncedSave],
+  );
 
   const [activeTool, setActiveTool] = useState<ActiveTool>("select");
 
@@ -61,8 +139,8 @@ export const Editor = ({ initialData }: EditorProps) => {
 
   const { init, editor } = useEditor({
     defaultState: initialData.json,
-    defaultWidth: initialData.width,
-    defaultHeight: initialData.height,
+    defaultWidth: initialData.width ?? DEFAULT_PROJECT.width,
+    defaultHeight: initialData.height ?? DEFAULT_PROJECT.height,
     clearSelectionCallback: onClearSelection,
     saveCallback: debouncedSave,
   });
@@ -79,7 +157,7 @@ export const Editor = ({ initialData }: EditorProps) => {
     if (tool === activeTool) {
       return setActiveTool("select");
     }
-    
+
     setActiveTool(tool);
   }, [activeTool, editor]);
 
@@ -105,10 +183,10 @@ export const Editor = ({ initialData }: EditorProps) => {
   return (
     <div className="h-full flex flex-col">
       <Navbar
-        id={initialData.id}
         editor={editor}
         activeTool={activeTool}
         onChangeActiveTool={onChangeActiveTool}
+        saveStatus={saveStatus}
       />
       <div className="absolute h-[calc(100%-68px)] w-full top-[68px] flex">
         <Sidebar
@@ -150,27 +228,7 @@ export const Editor = ({ initialData }: EditorProps) => {
           activeTool={activeTool}
           onChangeActiveTool={onChangeActiveTool}
         />
-        <ImageSidebar
-          editor={editor}
-          activeTool={activeTool}
-          onChangeActiveTool={onChangeActiveTool}
-        />
-        <TemplateSidebar
-          editor={editor}
-          activeTool={activeTool}
-          onChangeActiveTool={onChangeActiveTool}
-        />
         <FilterSidebar
-          editor={editor}
-          activeTool={activeTool}
-          onChangeActiveTool={onChangeActiveTool}
-        />
-        <AiSidebar
-          editor={editor}
-          activeTool={activeTool}
-          onChangeActiveTool={onChangeActiveTool}
-        />
-        <RemoveBgSidebar
           editor={editor}
           activeTool={activeTool}
           onChangeActiveTool={onChangeActiveTool}

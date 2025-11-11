@@ -3,17 +3,14 @@
 import { CiFileOn } from "react-icons/ci";
 import { BsCloudCheck, BsCloudSlash } from "react-icons/bs";
 import { useFilePicker } from "use-file-picker";
-import { useMutationState } from "@tanstack/react-query";
-import { 
-  ChevronDown, 
-  Download, 
-  Loader, 
-  MousePointerClick, 
-  Redo2, 
+import {
+  ChevronDown,
+  Download,
+  Loader,
+  MousePointerClick,
+  Redo2,
   Undo2
 } from "lucide-react";
-
-import { UserButton } from "@/features/auth/components/user-button";
 
 import { ActiveTool, Editor } from "@/features/editor/types";
 import { Logo } from "@/features/editor/components/logo";
@@ -30,31 +27,18 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 interface NavbarProps {
-  id: string;
   editor: Editor | undefined;
   activeTool: ActiveTool;
   onChangeActiveTool: (tool: ActiveTool) => void;
+  saveStatus: "idle" | "saving" | "saved" | "error";
 };
 
 export const Navbar = ({
-  id,
   editor,
   activeTool,
   onChangeActiveTool,
+  saveStatus,
 }: NavbarProps) => {
-  const data = useMutationState({
-    filters: {
-      mutationKey: ["project", { id }],
-      exact: true,
-    },
-    select: (mutation) => mutation.state.status,
-  });
-
-  const currentStatus = data[data.length - 1];
-
-  const isError = currentStatus === "error";
-  const isPending = currentStatus === "pending";
-
   const { openFilePicker } = useFilePicker({
     accept: ".json",
     onFilesSuccessfullySelected: ({ plainFiles }: any) => {
@@ -127,30 +111,23 @@ export const Navbar = ({
           </Button>
         </Hint>
         <Separator orientation="vertical" className="mx-2" />
-        {isPending && ( 
-          <div className="flex items-center gap-x-2">
+        <div className="flex items-center gap-x-2">
+          {saveStatus === "saving" && (
             <Loader className="size-4 animate-spin text-muted-foreground" />
-            <div className="text-xs text-muted-foreground">
-              Saving...
-            </div>
-          </div>
-        )}
-        {!isPending && isError && ( 
-          <div className="flex items-center gap-x-2">
+          )}
+          {saveStatus === "error" && (
             <BsCloudSlash className="size-[20px] text-muted-foreground" />
-            <div className="text-xs text-muted-foreground">
-              Failed to save
-            </div>
-          </div>
-        )}
-        {!isPending && !isError && ( 
-          <div className="flex items-center gap-x-2">
+          )}
+          {saveStatus === "saved" && (
             <BsCloudCheck className="size-[20px] text-muted-foreground" />
-            <div className="text-xs text-muted-foreground">
-              Saved
-            </div>
+          )}
+          <div className="text-xs text-muted-foreground">
+            {saveStatus === "saving" && "Saving..."}
+            {saveStatus === "error" && "Failed to save"}
+            {saveStatus === "saved" && "Saved locally"}
+            {saveStatus === "idle" && "Ready"}
           </div>
-        )}
+        </div>
         <div className="ml-auto flex items-center gap-x-4">
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
@@ -210,7 +187,6 @@ export const Navbar = ({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <UserButton />
         </div>
       </div>
     </nav>
