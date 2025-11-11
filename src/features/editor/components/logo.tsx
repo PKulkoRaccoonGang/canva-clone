@@ -1,17 +1,11 @@
-import Link from "next/link";
-import Image from "next/image";
-
 export const Logo = () => {
   return (
-    <Link href="/">
-      <div className="size-8 relative shrink-0">
-        <Image
-          src="/logo.svg"
-          fill
-          alt="The Canvas"
-          className="shrink-0 hover:opacity-75 transition"
-        />
-      </div>
-    </Link>
+    <a href="/" className="size-8 relative shrink-0 block">
+      <img
+        src="/logo.svg"
+        alt="The Canvas"
+        className="w-full h-full object-contain hover:opacity-75 transition"
+      />
+    </a>
   );
 };

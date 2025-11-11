@@ -1,6 +1,13 @@
-import { uuid } from "uuidv4";
 import { fabric } from "fabric";
 import type { RGBColor } from "react-color";
+
+const generateId = () => {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+
+  return Math.random().toString(36).slice(2, 10);
+};
 
 export function transformText(objects: any) {
   if (!objects) return;
@@ -18,7 +25,7 @@ export function downloadFile(file: string, type: string) {
   const anchorElement = document.createElement("a");
 
   anchorElement.href = file;
-  anchorElement.download = `${uuid()}.${type}`;
+  anchorElement.download = `${generateId()}.${type}`;
   document.body.appendChild(anchorElement);
   anchorElement.click();
   anchorElement.remove();
@@ -106,18 +113,18 @@ export const createFilter = (value: string) => {
       break;
     case "vibrance":
       // @ts-ignore
-      effect = new fabric.Image.filters.Vibrance({ 
+      effect = new fabric.Image.filters.Vibrance({
         vibrance: 1,
       });
       break;
     case "blendcolor":
-      effect = new fabric.Image.filters.BlendColor({ 
+      effect = new fabric.Image.filters.BlendColor({
         color: "#00ff00",
         mode: "multiply",
       });
       break;
     case "huerotate":
-      effect = new fabric.Image.filters.HueRotation({ 
+      effect = new fabric.Image.filters.HueRotation({
         rotation: 0.5,
       });
       break;
