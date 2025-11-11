@@ -6,6 +6,7 @@ import {
   Shapes,
   Type,
   Music,
+  Video,
 } from "lucide-react";
 
 import { ActiveTool } from "@/features/editor/types";
@@ -46,6 +47,12 @@ export const Sidebar = ({
           label="Audio"
           isActive={activeTool === "audio"}
           onClick={() => onChangeActiveTool("audio")}
+        />
+        <SidebarItem
+          icon={Video}
+          label="Video"
+          isActive={activeTool === "video"}
+          onClick={() => onChangeActiveTool("video")}
         />
         <SidebarItem
           icon={Settings}

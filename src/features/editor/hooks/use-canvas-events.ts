@@ -17,6 +17,12 @@ interface AudioState {
   onPause: () => void;
 }
 
+interface VideoState {
+  video: HTMLVideoElement;
+  container: HTMLDivElement;
+  group: fabric.Group;
+}
+
 export const useCanvasEvents = ({
   save,
   canvas,
@@ -24,6 +30,7 @@ export const useCanvasEvents = ({
   clearSelectionCallback,
 }: UseCanvasEventsProps) => {
   const audioStatesRef = useRef<Map<string, AudioState>>(new Map());
+  const videoStatesRef = useRef<Map<string, VideoState>>(new Map());
 
   useEffect(() => {
     if (!canvas) {
@@ -32,26 +39,42 @@ export const useCanvasEvents = ({
 
     const audioStates = audioStatesRef.current;
 
-    const getAudioGroup = (object?: fabric.Object | null) => {
-      if (!object) return null;
-
+    const isAudioGroup = (object: fabric.Object) => {
       const name = (object as any).name;
       const dataType = (object as any).data?.type;
+      return name === "audio" || dataType === "audio-player";
+    };
 
-      if (name === "audio" || dataType === "audio-player") {
+    const isVideoGroup = (object: fabric.Object) => {
+      const name = (object as any).name;
+      const dataType = (object as any).data?.type;
+      return name === "video" || dataType === "video-player";
+    };
+
+    const getGroupBy = (
+      object: fabric.Object | null | undefined,
+      predicate: (object: fabric.Object) => boolean,
+    ) => {
+      if (!object) return null;
+
+      if (predicate(object)) {
         return object as fabric.Group;
       }
 
       if (object.group) {
-        const groupName = (object.group as any).name;
-        const groupType = (object.group as any).data?.type;
-        if (groupName === "audio" || groupType === "audio-player") {
+        if (predicate(object.group)) {
           return object.group as fabric.Group;
         }
       }
 
       return null;
     };
+
+    const getAudioGroup = (object?: fabric.Object | null) =>
+      getGroupBy(object, isAudioGroup);
+
+    const getVideoGroup = (object?: fabric.Object | null) =>
+      getGroupBy(object, isVideoGroup);
 
     const getAudioId = (group: fabric.Group) => {
       const id =
@@ -182,10 +205,110 @@ export const useCanvasEvents = ({
       return existing;
     };
 
-    const pauseOthers = (currentId: string) => {
+    const getVideoId = (group: fabric.Group) => {
+      const explicit =
+        (group as any).videoId ||
+        (group as any).data?.videoId ||
+        (group as any).videoUrl ||
+        `video-${Date.now()}-${Math.random()}`;
+
+      (group as any).videoId = explicit;
+      group.set("data", {
+        ...(group.get("data") || {}),
+        type: "video-player",
+        videoId: explicit,
+      });
+
+      return explicit;
+    };
+
+    const ensureVideoState = (group: fabric.Group) => {
+      const id = getVideoId(group);
+      const url = (group as any).videoUrl as string | undefined;
+      if (!url) return null;
+
+      let state = videoStatesRef.current.get(id);
+      if (state) {
+        state.group = group;
+        return state;
+      }
+
+      const container = document.createElement("div");
+      container.style.position = "absolute";
+      container.style.pointerEvents = "auto";
+      container.style.userSelect = "none";
+      container.style.zIndex = "20";
+      container.style.transformOrigin = "top left";
+
+      const video = document.createElement("video");
+      video.src = url;
+      video.controls = true;
+      video.style.width = "100%";
+      video.style.height = "100%";
+      video.style.borderRadius = "14px";
+      video.style.backgroundColor = "#000";
+
+      container.appendChild(video);
+      canvas.wrapperEl?.appendChild(container);
+
+      const updatePosition = () => {
+        group.setCoords();
+        const coords = group.aCoords;
+        if (!coords) return;
+
+        const width = Math.hypot(coords.tr.x - coords.tl.x, coords.tr.y - coords.tl.y);
+        const height = Math.hypot(coords.bl.x - coords.tl.x, coords.bl.y - coords.tl.y);
+
+        container.style.width = `${width}px`;
+        container.style.height = `${height}px`;
+        container.style.left = `${coords.tl.x}px`;
+        container.style.top = `${coords.tl.y}px`;
+        container.style.transform = `rotate(${group.angle || 0}deg)`;
+      };
+
+      updatePosition();
+
+      group.on("moving", updatePosition);
+      group.on("scaling", updatePosition);
+      group.on("rotating", updatePosition);
+
+      const onDispose = () => {
+        video.pause();
+        container.remove();
+        group.off("moving", updatePosition);
+        group.off("scaling", updatePosition);
+        group.off("rotating", updatePosition);
+        videoStatesRef.current.delete(id);
+      };
+
+      state = { video, container, group, dispose: onDispose };
+      videoStatesRef.current.set(id, state);
+
+      video.addEventListener("click", (event) => {
+        event.stopPropagation();
+        canvas.setActiveObject(group);
+        canvas.requestRenderAll();
+      });
+
+      video.addEventListener("loadedmetadata", updatePosition, { once: true });
+
+      (group as any)._videoDispose = onDispose;
+
+      return state;
+    };
+
+    const pauseAudiosExcept = (currentId: string) => {
       audioStates.forEach((state, id) => {
         if (id !== currentId) {
           state.audio.pause();
+        }
+      });
+    };
+
+    const pauseAllVideosExcept = (currentId: string) => {
+      videoStatesRef.current.forEach((state, id) => {
+        if (id !== currentId) {
+          state.video.pause();
         }
       });
     };
@@ -202,7 +325,8 @@ export const useCanvasEvents = ({
         return;
       }
 
-      pauseOthers(id);
+      pauseAudiosExcept(id);
+      pauseAllVideosExcept("");
 
       void audio
         .play()
@@ -221,9 +345,19 @@ export const useCanvasEvents = ({
     const handleObjectRemoved = (event: fabric.IEvent<Event>) => {
       save();
       const group = getAudioGroup(event.target as fabric.Object | undefined);
-      if (!group) return;
-      const id = getAudioId(group);
-      disposeState(id);
+      if (group) {
+        const id = getAudioId(group);
+        disposeState(id);
+      }
+
+      const videoGroup = getVideoGroup(event.target as fabric.Object | undefined);
+      if (videoGroup) {
+        const videoId = getVideoId(videoGroup);
+        const state = videoStatesRef.current.get(videoId);
+        if (state) {
+          state.dispose();
+        }
+      }
     };
 
     const handleObjectModified = () => save();
@@ -237,20 +371,44 @@ export const useCanvasEvents = ({
     };
 
     const handleSelectionCleared = () => {
-      setSelectedObjects([]);
-      clearSelectionCallback?.();
+        setSelectedObjects([]);
+        clearSelectionCallback?.();
     };
 
-    const resolveAudioGroupFromEvent = (event: fabric.IEvent<MouseEvent>) => {
+    const resolvePrimaryObject = (event: fabric.IEvent<MouseEvent>) => {
       const primary =
         (event.subTargets && event.subTargets[0]) ? event.subTargets[0] : event.target;
-      return getAudioGroup(primary as fabric.Object | undefined);
+      return primary as fabric.Object | undefined;
     };
 
     const handleMouseUp = (event: fabric.IEvent<MouseEvent>) => {
-      const group = resolveAudioGroupFromEvent(event);
-      if (!group) return;
-      toggleAudio(group);
+      const primary = resolvePrimaryObject(event);
+      if (!primary) return;
+
+      const audioGroup = getAudioGroup(primary);
+      if (audioGroup) {
+        toggleAudio(audioGroup);
+        return;
+      }
+
+      const videoGroup = getVideoGroup(primary);
+      if (videoGroup) {
+        const state = ensureVideoState(videoGroup);
+        if (!state) return;
+
+        const id = getVideoId(videoGroup);
+        const isPlaying = !state.video.paused;
+
+        if (isPlaying) {
+          state.video.pause();
+        } else {
+          pauseAudiosExcept("");
+          pauseAllVideosExcept(id);
+          void state.video.play().catch(() => {
+            // Autoplay may be blocked; user can press play manually.
+          });
+        }
+      }
     };
 
     canvas.on("object:added", handleObjectAdded);
@@ -263,9 +421,14 @@ export const useCanvasEvents = ({
 
     // Ensure persisted audio blocks work after loading saved state.
     canvas.getObjects().forEach((object) => {
-      const group = getAudioGroup(object);
-      if (group) {
-        ensureState(group);
+      const audioGroup = getAudioGroup(object);
+      if (audioGroup) {
+        ensureState(audioGroup);
+      }
+
+      const videoGroup = getVideoGroup(object);
+      if (videoGroup) {
+        ensureVideoState(videoGroup);
       }
     });
 
@@ -279,6 +442,8 @@ export const useCanvasEvents = ({
       canvas.off("mouse:up", handleMouseUp);
 
       audioStates.forEach((_, id) => disposeState(id));
+      videoStatesRef.current.forEach((state) => state.dispose());
+      videoStatesRef.current.clear();
     };
   }, [
     canvas,
@@ -287,3 +452,4 @@ export const useCanvasEvents = ({
     setSelectedObjects, // No need for this, this is from setState
   ]);
 };
+

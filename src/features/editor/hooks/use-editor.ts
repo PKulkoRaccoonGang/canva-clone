@@ -366,6 +366,65 @@ const buildEditor = ({
 
       addToCanvas(group);
     },
+    addVideo: ({ url, name }) => {
+      const container = new fabric.Rect({
+        width: 460,
+        height: 260,
+        rx: 20,
+        ry: 20,
+        fill: "#111827",
+        stroke: "#1f2937",
+        strokeWidth: 2,
+        name: "video-container",
+        evented: true,
+      });
+
+      const videoFrame = new fabric.Rect({
+        width: 420,
+        height: 200,
+        rx: 16,
+        ry: 16,
+        fill: "#0F172A",
+        left: -210,
+        top: -110,
+        originX: "left",
+        originY: "top",
+        name: "video-frame",
+        evented: false,
+      });
+
+      const label = new fabric.Textbox(name, {
+        width: 420,
+        fontSize: 16,
+        fill: "#F9FAFB",
+        originX: "center",
+        originY: "center",
+        top: 100,
+        name: "video-label",
+        editable: false,
+      });
+
+      const group = new fabric.Group([container, videoFrame, label], {
+        name: "video",
+        padding: 16,
+        hasControls: true,
+        hasBorders: true,
+      }) as fabric.Group & {
+        videoUrl?: string;
+        videoName?: string;
+        videoId?: string;
+      };
+
+      group.videoUrl = url;
+      group.videoName = name;
+      group.videoId = `video-${Date.now()}-${Math.random()}`;
+      group.set("data", {
+        type: "video-player",
+        videoId: group.videoId,
+      });
+
+      addToCanvas(group);
+    },
     getActiveOpacity: () => {
       const selectedObject = selectedObjects[0];
 

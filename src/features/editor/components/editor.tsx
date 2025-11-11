@@ -24,6 +24,7 @@ import { FilterSidebar } from "@/features/editor/components/filter-sidebar";
 import { DrawSidebar } from "@/features/editor/components/draw-sidebar";
 import { SettingsSidebar } from "@/features/editor/components/settings-sidebar";
 import { AudioSidebar } from "@/features/editor/components/audio-sidebar";
+import { VideoSidebar } from "@/features/editor/components/video-sidebar";
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -240,6 +241,11 @@ export const Editor = () => {
           onChangeActiveTool={onChangeActiveTool}
         />
         <AudioSidebar
+          editor={editor}
+          activeTool={activeTool}
+          onChangeActiveTool={onChangeActiveTool}
+        />
+        <VideoSidebar
           editor={editor}
           activeTool={activeTool}
           onChangeActiveTool={onChangeActiveTool}

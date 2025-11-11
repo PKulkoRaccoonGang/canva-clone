@@ -14,6 +14,9 @@ export const JSON_KEYS = [
   "audioId",
   "audioUrl",
   "audioName",
+  "videoId",
+  "videoUrl",
+  "videoName",
 ];
 
 export const filters = [
@@ -106,7 +109,8 @@ export type ActiveTool =
   | "opacity"
   | "filter"
   | "settings"
-  | "audio";
+  | "audio"
+  | "video";
 
 export const FILL_COLOR = "rgba(0,0,0,1)";
 export const STROKE_COLOR = "rgba(0,0,0,1)";
@@ -254,6 +258,7 @@ export interface Editor {
   addTriangle: () => void;
   addInverseTriangle: () => void;
   addDiamond: () => void;
+  addVideo: (value: { url: string; name: string }) => void;
   addAudio: (value: { url: string; name: string }) => void;
   canvas: fabric.Canvas;
   getActiveFillColor: () => string;
