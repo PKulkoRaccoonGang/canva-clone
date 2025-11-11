@@ -139,6 +139,110 @@ const buildEditor = ({
     canvas.setActiveObject(object);
   };
 
+  const parseFontWeight = (value: unknown) => {
+    if (typeof value === "number") {
+      return value;
+    }
+
+    if (typeof value === "string") {
+      if (value === "bold") return 700;
+      if (value === "normal") return 400;
+
+      const parsed = parseInt(value, 10);
+      if (!Number.isNaN(parsed)) {
+        return parsed;
+      }
+    }
+
+    return FONT_WEIGHT;
+  };
+
+  const applyFontWeight = (textbox: fabric.Textbox, weight: number) => {
+    const start = textbox.selectionStart ?? 0;
+    const end = textbox.selectionEnd ?? 0;
+
+    if (textbox.isEditing && start !== end) {
+      textbox.setSelectionStyles(
+        { fontWeight: weight.toString() },
+        start,
+        end,
+      );
+    } else {
+      textbox.set({ fontWeight: weight });
+    }
+  };
+
+  const readFontWeight = (textbox: fabric.Textbox) => {
+    const start = textbox.selectionStart ?? 0;
+    const end = textbox.selectionEnd ?? 0;
+
+    if (textbox.isEditing && start !== end) {
+      const styles = textbox.getSelectionStyles(start, end);
+      if (styles.length > 0 && styles[0]?.fontWeight !== undefined) {
+        return parseFontWeight(styles[0]?.fontWeight);
+      }
+    }
+
+    return parseFontWeight(textbox.get("fontWeight"));
+  };
+
+  const applyFontStyle = (textbox: fabric.Textbox, style: string) => {
+    const start = textbox.selectionStart ?? 0;
+    const end = textbox.selectionEnd ?? 0;
+
+    if (textbox.isEditing && start !== end) {
+      textbox.setSelectionStyles({ fontStyle: style }, start, end);
+    } else {
+      textbox.set({ fontStyle: style });
+    }
+  };
+
+  const readFontStyle = (textbox: fabric.Textbox) => {
+    const start = textbox.selectionStart ?? 0;
+    const end = textbox.selectionEnd ?? 0;
+
+    if (textbox.isEditing && start !== end) {
+      const styles = textbox.getSelectionStyles(start, end);
+      if (styles.length > 0 && styles[0]?.fontStyle !== undefined) {
+        return styles[0]?.fontStyle as string;
+      }
+    }
+
+    return (textbox.get("fontStyle") as string) || "normal";
+  };
+
+  const applyFontDecoration = (
+    textbox: fabric.Textbox,
+    key: "underline" | "linethrough",
+    value: boolean,
+  ) => {
+    const start = textbox.selectionStart ?? 0;
+    const end = textbox.selectionEnd ?? 0;
+
+    if (textbox.isEditing && start !== end) {
+      textbox.setSelectionStyles({ [key]: value }, start, end);
+    } else {
+      textbox.set({ [key]: value });
+    }
+  };
+
+  const readFontDecoration = (
+    textbox: fabric.Textbox,
+    key: "underline" | "linethrough",
+  ) => {
+    const start = textbox.selectionStart ?? 0;
+    const end = textbox.selectionEnd ?? 0;
+
+    if (textbox.isEditing && start !== end) {
+      const styles = textbox.getSelectionStyles(start, end);
+      if (styles.length > 0 && styles[0]?.[key] !== undefined) {
+        return Boolean(styles[0]?.[key]);
+      }
+    }
+
+    return Boolean(textbox.get(key));
+  };
+
   return {
     savePng,
     saveJpg,
@@ -485,9 +589,7 @@ const buildEditor = ({
     changeFontUnderline: (value: boolean) => {
       canvas.getActiveObjects().forEach((object) => {
         if (isTextType(object.type)) {
-          // @ts-ignore
-          // Faulty TS library, underline exists.
-          object.set({ underline: value });
+          applyFontDecoration(object as fabric.Textbox, "underline", value);
         }
       });
       canvas.renderAll();
@@ -499,18 +601,16 @@ const buildEditor = ({
         return false;
       }
 
-      // @ts-ignore
-      // Faulty TS library, underline exists.
-      const value = selectedObject.get("underline") || false;
+      if (isTextType(selectedObject.type)) {
+        return readFontDecoration(selectedObject as fabric.Textbox, "underline");
+      }
 
-      return value;
+      return false;
     },
     changeFontLinethrough: (value: boolean) => {
       canvas.getActiveObjects().forEach((object) => {
         if (isTextType(object.type)) {
-          // @ts-ignore
-          // Faulty TS library, linethrough exists.
-          object.set({ linethrough: value });
+          applyFontDecoration(object as fabric.Textbox, "linethrough", value);
         }
       });
       canvas.renderAll();
@@ -522,18 +622,16 @@ const buildEditor = ({
         return false;
       }
 
-      // @ts-ignore
-      // Faulty TS library, linethrough exists.
-      const value = selectedObject.get("linethrough") || false;
+      if (isTextType(selectedObject.type)) {
+        return readFontDecoration(selectedObject as fabric.Textbox, "linethrough");
+      }
 
-      return value;
+      return false;
     },
     changeFontStyle: (value: string) => {
       canvas.getActiveObjects().forEach((object) => {
         if (isTextType(object.type)) {
-          // @ts-ignore
-          // Faulty TS library, fontStyle exists.
-          object.set({ fontStyle: value });
+          applyFontStyle(object as fabric.Textbox, value);
         }
       });
       canvas.renderAll();
@@ -545,18 +643,16 @@ const buildEditor = ({
         return "normal";
       }
 
-      // @ts-ignore
-      // Faulty TS library, fontStyle exists.
-      const value = selectedObject.get("fontStyle") || "normal";
+      if (isTextType(selectedObject.type)) {
+        return readFontStyle(selectedObject as fabric.Textbox);
+      }
 
-      return value;
+      return "normal";
     },
     changeFontWeight: (value: number) => {
       canvas.getActiveObjects().forEach((object) => {
         if (isTextType(object.type)) {
-          // @ts-ignore
-          // Faulty TS library, fontWeight exists.
-          object.set({ fontWeight: value });
+          applyFontWeight(object as fabric.Textbox, value);
         }
       });
       canvas.renderAll();
@@ -729,11 +825,11 @@ const buildEditor = ({
         return FONT_WEIGHT;
       }
 
-      // @ts-ignore
-      // Faulty TS library, fontWeight exists.
-      const value = selectedObject.get("fontWeight") || FONT_WEIGHT;
+      if (isTextType(selectedObject.type)) {
+        return readFontWeight(selectedObject as fabric.Textbox);
+      }
 
-      return value;
+      return FONT_WEIGHT;
     },
     getActiveFontFamily: () => {
       const selectedObject = selectedObjects[0];
