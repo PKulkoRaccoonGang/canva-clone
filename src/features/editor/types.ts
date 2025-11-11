@@ -10,7 +10,10 @@ export const JSON_KEYS = [
   "linkData",
   "editable",
   "extensionType",
-  "extension"
+  "extension",
+  "audioId",
+  "audioUrl",
+  "audioName",
 ];
 
 export const filters = [
@@ -103,7 +106,7 @@ export type ActiveTool =
   | "opacity"
   | "filter"
   | "settings"
-;
+  | "audio";
 
 export const FILL_COLOR = "rgba(0,0,0,1)";
 export const STROKE_COLOR = "rgba(0,0,0,1)";
@@ -251,6 +254,7 @@ export interface Editor {
   addTriangle: () => void;
   addInverseTriangle: () => void;
   addDiamond: () => void;
+  addAudio: (value: { url: string; name: string }) => void;
   canvas: fabric.Canvas;
   getActiveFillColor: () => string;
   getActiveStrokeColor: () => string;

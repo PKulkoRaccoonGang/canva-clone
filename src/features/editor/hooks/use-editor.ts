@@ -1,15 +1,15 @@
 import { fabric } from "fabric";
 import { useCallback, useState, useMemo, useRef } from "react";
 
-import { 
-  Editor, 
+import {
+  Editor,
   FILL_COLOR,
   STROKE_WIDTH,
   STROKE_COLOR,
   CIRCLE_OPTIONS,
   DIAMOND_OPTIONS,
   TRIANGLE_OPTIONS,
-  BuildEditorProps, 
+  BuildEditorProps,
   RECTANGLE_OPTIONS,
   EditorHookProps,
   STROKE_DASH_ARRAY,
@@ -20,9 +20,9 @@ import {
   JSON_KEYS,
 } from "@/features/editor/types";
 import { useHistory } from "@/features/editor/hooks/use-history";
-import { 
-  createFilter, 
-  downloadFile, 
+import {
+  createFilter,
+  downloadFile,
   isTextType,
   transformText
 } from "@/features/editor/utils";
@@ -238,6 +238,134 @@ const buildEditor = ({
 
       addToCanvas(object);
     },
+    addAudio: ({ url, name }) => {
+      const WIDTH = 320;
+      const HEIGHT = 100;
+      const BUTTON_CENTER_X = -WIDTH / 2 + 48;
+
+      const background = new fabric.Rect({
+        width: WIDTH,
+        height: HEIGHT,
+        rx: 24,
+        ry: 24,
+        fill: "#111827",
+        stroke: "#1f2937",
+        strokeWidth: 2,
+        originX: "center",
+        originY: "center",
+        name: "audio-background",
+        evented: false,
+      });
+
+      const button = new fabric.Circle({
+        radius: 24,
+        fill: "#FBBF24",
+        originX: "center",
+        originY: "center",
+        left: BUTTON_CENTER_X,
+        top: 0,
+        name: "audio-button",
+        hoverCursor: "pointer",
+      });
+
+      const playIcon = new fabric.Triangle({
+        width: 20,
+        height: 20,
+        fill: "#111827",
+        originX: "center",
+        originY: "center",
+        angle: 90,
+        left: BUTTON_CENTER_X + 2,
+        top: 0,
+        name: "audio-play-icon",
+        hoverCursor: "pointer",
+      });
+
+      const pauseBarLeft = new fabric.Rect({
+        width: 6,
+        height: 20,
+        rx: 2,
+        ry: 2,
+        fill: "#111827",
+        originX: "center",
+        originY: "center",
+        left: BUTTON_CENTER_X - 4,
+        top: 0,
+        name: "audio-pause-left",
+        hoverCursor: "pointer",
+        visible: false,
+      });
+
+      const pauseBarRight = new fabric.Rect({
+        width: 6,
+        height: 20,
+        rx: 2,
+        ry: 2,
+        fill: "#111827",
+        originX: "center",
+        originY: "center",
+        left: BUTTON_CENTER_X + 6,
+        top: 0,
+        name: "audio-pause-right",
+        hoverCursor: "pointer",
+        visible: false,
+      });
+
+      const title = new fabric.Textbox(name, {
+        fontSize: 18,
+        fill: "#F9FAFB",
+        width: WIDTH - 140,
+        originX: "left",
+        originY: "center",
+        left: -WIDTH / 2 + 96,
+        top: -16,
+        name: "audio-title",
+        editable: false,
+      });
+
+      const status = new fabric.Text("00:00", {
+        fontSize: 14,
+        fill: "#9CA3AF",
+        originX: "left",
+        originY: "center",
+        left: -WIDTH / 2 + 96,
+        top: 20,
+        name: "audio-status",
+        editable: false,
+      });
+
+      const group = new fabric.Group(
+        [
+          background,
+          button,
+          playIcon,
+          pauseBarLeft,
+          pauseBarRight,
+          title,
+          status,
+        ],
+        {
+          name: "audio",
+          hasControls: true,
+          hasBorders: true,
+          padding: 16,
+        },
+      ) as fabric.Group & {
+        audioUrl?: string;
+        audioName?: string;
+        audioId?: string;
+      };
+
+      group.audioUrl = url;
+      group.audioName = name;
+      group.audioId = `audio-${Date.now()}-${Math.random()}`;
+      group.set("data", {
+        type: "audio-player",
+        audioId: group.audioId,
+      });
+
+      addToCanvas(group);
+    },
     getActiveOpacity: () => {
       const selectedObject = selectedObjects[0];
 
@@ -386,7 +514,7 @@ const buildEditor = ({
       });
 
       canvas.renderAll();
-      
+
       const workspace = getWorkspace();
       workspace?.sendToBack();
     },
@@ -633,15 +761,15 @@ export const useEditor = ({
 
   useWindowEvents();
 
-  const { 
-    save, 
-    canRedo, 
-    canUndo, 
-    undo, 
+  const {
+    save,
+    canRedo,
+    canUndo,
+    undo,
     redo,
     canvasHistory,
     setHistoryIndex,
-  } = useHistory({ 
+  } = useHistory({
     canvas,
     saveCallback
   });
@@ -704,7 +832,7 @@ export const useEditor = ({
     }
 
     return undefined;
-  }, 
+  },
   [
     canRedo,
     canUndo,
