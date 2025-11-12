@@ -110,6 +110,7 @@ export type ActiveTool =
   | "filter"
   | "settings"
   | "audio"
+  | "image"
   | "video";
 
 export const FILL_COLOR = "rgba(0,0,0,1)";
