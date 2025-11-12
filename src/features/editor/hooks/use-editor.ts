@@ -243,6 +243,54 @@ const buildEditor = ({
     return Boolean(textbox.get(key));
   };
 
+  const applyListStyle = (textbox: fabric.Textbox, style: "none" | "bullet" | "number") => {
+    const lines = textbox.text?.split(/\n/) || [];
+
+    if (style === "none") {
+      textbox.text = lines
+        .map((line) => line.replace(/^\s*([-*•]|(\d+\.))\s+/u, ""))
+        .join("\n");
+      return;
+    }
+
+    textbox.text = lines
+      .map((line, index) => {
+        const trimmed = line.trimStart();
+        if (!trimmed) {
+          return "";
+        }
+
+        if (style === "bullet") {
+          return `• ${trimmed.replace(/^\s*([-*•]|(\d+\.))\s+/u, "")}`;
+        }
+
+        return `${index + 1}. ${trimmed.replace(/^\s*([-*•]|(\d+\.))\s+/u, "")}`;
+      })
+      .join("\n");
+  };
+
+  const detectListStyle = (textbox: fabric.Textbox): "none" | "bullet" | "number" => {
+    const lines = textbox.text.split(/\n/).filter((line) => line.trim().length > 0);
+    if (lines.length === 0) {
+      return "none";
+    }
+
+    const bulletPattern = /^(\s*[•\-*]\s+)/u;
+    const numberPattern = /^(\s*\d+\.\s+)/u;
+
+    const bulletMatches = lines.every((line) => bulletPattern.test(line));
+    if (bulletMatches) {
+      return "bullet";
+    }
+
+    const numberMatches = lines.every((line) => numberPattern.test(line));
+    if (numberMatches) {
+      return "number";
+    }
+
+    return "none";
+  };
+
   return {
     savePng,
     saveJpg,
@@ -729,6 +777,14 @@ const buildEditor = ({
       });
       canvas.renderAll();
     },
+    changeListType: (style: "none" | "bullet" | "number") => {
+      canvas.getActiveObjects().forEach((object) => {
+        if (isTextType(object.type)) {
+          applyListStyle(object as fabric.Textbox, style);
+        }
+      });
+      canvas.renderAll();
+    },
     addCircle: () => {
       const object = new fabric.Circle({
         ...CIRCLE_OPTIONS,
@@ -888,6 +944,15 @@ const buildEditor = ({
       const value = selectedObject.get("strokeDashArray") || strokeDashArray;
 
       return value;
+    },
+    getActiveListType: () => {
+      const selectedObject = selectedObjects[0];
+
+      if (!selectedObject || !isTextType(selectedObject.type)) {
+        return "none";
+      }
+
+      return detectListStyle(selectedObject as fabric.Textbox);
     },
     selectedObjects,
   };

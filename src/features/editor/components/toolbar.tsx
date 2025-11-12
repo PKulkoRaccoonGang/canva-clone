@@ -17,7 +17,10 @@ import {
   AlignCenter,
   AlignRight,
   Trash,
-  Copy
+  Copy,
+  List,
+  ListOrdered,
+  Minus,
 } from "lucide-react";
 
 import { isTextType } from "@/features/editor/utils";
@@ -71,6 +74,7 @@ export const Toolbar = ({
 
   const isText = isTextType(selectedObjectType);
   const isImage = selectedObjectType === "image";
+  const activeListType = editor?.getActiveListType() || "none";
 
   const onChangeFontSize = (value: number) => {
     if (!selectedObject) {
@@ -279,6 +283,47 @@ export const Toolbar = ({
               )}
             >
               <FaUnderline className="size-4" />
+            </Button>
+          </Hint>
+        </div>
+      )}
+      {isText && (
+        <div className="flex items-center h-full justify-center">
+          <Hint label="Bulleted list" side="bottom" sideOffset={5}>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => editor?.changeListType(activeListType === "bullet" ? "none" : "bullet")}
+              className={cn(activeListType === "bullet" && "bg-gray-100")}
+            >
+              <List className="size-4" />
+            </Button>
+          </Hint>
+        </div>
+      )}
+      {isText && (
+        <div className="flex items-center h-full justify-center">
+          <Hint label="Numbered list" side="bottom" sideOffset={5}>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => editor?.changeListType(activeListType === "number" ? "none" : "number")}
+              className={cn(activeListType === "number" && "bg-gray-100")}
+            >
+              <ListOrdered className="size-4" />
+            </Button>
+          </Hint>
+        </div>
+      )}
+      {isText && activeListType !== "none" && (
+        <div className="flex items-center h-full justify-center">
+          <Hint label="Remove list" side="bottom" sideOffset={5}>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => editor?.changeListType("none")}
+            >
+              <Minus className="size-4" />
             </Button>
           </Hint>
         </div>
