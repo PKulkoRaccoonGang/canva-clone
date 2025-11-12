@@ -1,5 +1,5 @@
 import { fabric } from "fabric";
-import { useCallback, useState, useMemo, useRef } from "react";
+import { useCallback, useState, useMemo, useRef, useEffect } from "react";
 
 import {
   Editor,
@@ -32,6 +32,311 @@ import { useAutoResize } from "@/features/editor/hooks/use-auto-resize";
 import { useCanvasEvents } from "@/features/editor/hooks/use-canvas-events";
 import { useWindowEvents } from "@/features/editor/hooks/use-window-events";
 import { useLoadState } from "@/features/editor/hooks/use-load-state";
+
+type FormatState = {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  linethrough: boolean;
+  color?: string;
+  backgroundColor?: string;
+  fontFamily?: string;
+  fontSize?: number;
+};
+
+type ClipboardStyleRun = {
+  start: number;
+  end: number;
+  style: Record<string, unknown>;
+};
+
+type ClipboardFragment = {
+  text: string;
+  styles: ClipboardStyleRun[];
+};
+
+const DEFAULT_FORMAT_STATE: FormatState = {
+  bold: false,
+  italic: false,
+  underline: false,
+  linethrough: false,
+};
+
+const stripListPrefixes = (value: string) =>
+  value
+    .split(/\n/)
+    .map((line) => line.replace(/^\s*([•\-*]|\d+\.)\s+/u, ""))
+    .join("\n");
+
+const normalizeColor = (value?: string | null) => {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "inherit" || trimmed === "initial") {
+    return undefined;
+  }
+  return trimmed;
+};
+
+const applyElementStyles = (element: HTMLElement, state: FormatState) => {
+  const updated = { ...state };
+  const inlineStyle = element.style;
+
+  const fontWeight = inlineStyle.fontWeight || element.getAttribute("font-weight");
+  if (fontWeight) {
+    const lowered = fontWeight.toLowerCase();
+    if (lowered === "bold") {
+      updated.bold = true;
+    } else {
+      const numericWeight = parseInt(lowered, 10);
+      if (!Number.isNaN(numericWeight) && numericWeight >= 600) {
+        updated.bold = true;
+      }
+    }
+  }
+
+  const fontStyle = inlineStyle.fontStyle || element.getAttribute("font-style");
+  if (fontStyle && fontStyle.toLowerCase().includes("italic")) {
+    updated.italic = true;
+  }
+
+  const textDecoration = inlineStyle.textDecoration || element.getAttribute("text-decoration");
+  if (textDecoration) {
+    const lower = textDecoration.toLowerCase();
+    if (lower.includes("underline")) {
+      updated.underline = true;
+    }
+    if (lower.includes("line-through") || lower.includes("strike")) {
+      updated.linethrough = true;
+    }
+  }
+
+  const color =
+    normalizeColor(inlineStyle.color) ||
+    normalizeColor(element.getAttribute("color"));
+  if (color) {
+    updated.color = color;
+  }
+
+  const background =
+    normalizeColor(inlineStyle.backgroundColor) ||
+    normalizeColor(element.getAttribute("bgcolor")) ||
+    normalizeColor(inlineStyle.background);
+  if (background) {
+    updated.backgroundColor = background;
+  }
+
+  const fontFamily = inlineStyle.fontFamily || element.getAttribute("face");
+  if (fontFamily) {
+    updated.fontFamily = fontFamily;
+  }
+
+  const fontSizeStyle = inlineStyle.fontSize;
+  let fontSize: number | undefined;
+  if (fontSizeStyle) {
+    const parsed = parseFloat(fontSizeStyle);
+    if (!Number.isNaN(parsed)) {
+      fontSize = parsed;
+    }
+  } else {
+    const sizeAttr = element.getAttribute("size");
+    if (sizeAttr) {
+      const numeric = parseFloat(sizeAttr);
+      if (!Number.isNaN(numeric)) {
+        if (numeric > 7) {
+          fontSize = numeric;
+        } else {
+          const htmlFontMap = [0, 10, 13, 16, 18, 24, 32, 48];
+          fontSize = htmlFontMap[Math.round(numeric)] ?? FONT_SIZE;
+        }
+      }
+    }
+  }
+  if (fontSize) {
+    updated.fontSize = fontSize;
+  }
+
+  return updated;
+};
+
+const parseHtmlFragment = (html: string): ClipboardFragment => {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  const body = doc.body;
+
+  let text = "";
+  const styles: ClipboardStyleRun[] = [];
+  const listStack: Array<{ type: "bullet" | "number"; index: number }> = [];
+
+  const pushText = (value: string, state: FormatState) => {
+    if (!value) return;
+
+    const normalized = value.replace(/\r\n?/g, "\n").replace(/\u00a0/g, " ");
+    if (!normalized) return;
+
+    const start = text.length;
+    text += normalized;
+
+    const style: Record<string, unknown> = {};
+    if (state.bold) style.fontWeight = "700";
+    if (state.italic) style.fontStyle = "italic";
+    if (state.underline) style.underline = true;
+    if (state.linethrough) style.linethrough = true;
+    if (state.color) style.fill = state.color;
+    if (state.backgroundColor) style.textBackgroundColor = state.backgroundColor;
+    if (state.fontFamily) style.fontFamily = state.fontFamily;
+    if (state.fontSize) style.fontSize = state.fontSize;
+
+    if (Object.keys(style).length > 0 && /\S/.test(normalized)) {
+      styles.push({
+        start,
+        end: text.length,
+        style,
+      });
+    }
+  };
+
+  const ensureNewline = () => {
+    if (text.length && !text.endsWith("\n")) {
+      text += "\n";
+    }
+  };
+
+  const traverse = (node: Node, state: FormatState) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const content = node.textContent;
+      if (content) {
+        pushText(content, state);
+      }
+      return;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return;
+    }
+
+    const element = node as HTMLElement;
+    const tag = element.tagName.toLowerCase();
+    const nextState: FormatState = applyElementStyles(element, state);
+
+    if (tag === "strong" || tag === "b") {
+      nextState.bold = true;
+    }
+    if (tag === "em" || tag === "i") {
+      nextState.italic = true;
+    }
+    if (tag === "u") {
+      nextState.underline = true;
+    }
+    if (tag === "s" || tag === "strike" || tag === "del") {
+      nextState.linethrough = true;
+    }
+
+    if (tag === "br") {
+      pushText("\n", DEFAULT_FORMAT_STATE);
+      return;
+    }
+
+    if (tag === "ul" || tag === "ol") {
+      listStack.push({ type: tag === "ul" ? "bullet" : "number", index: 0 });
+      Array.from(element.childNodes).forEach((child) => traverse(child, nextState));
+      listStack.pop();
+      ensureNewline();
+      return;
+    }
+
+    if (tag === "li") {
+      const listCtx = listStack[listStack.length - 1];
+      if (text.length && !text.endsWith("\n")) {
+        pushText("\n", DEFAULT_FORMAT_STATE);
+      }
+
+      if (listCtx) {
+        if (listCtx.type === "number") {
+          listCtx.index += 1;
+          pushText(`${listCtx.index}. `, DEFAULT_FORMAT_STATE);
+        } else {
+          pushText("• ", DEFAULT_FORMAT_STATE);
+        }
+      }
+
+      Array.from(element.childNodes).forEach((child) => traverse(child, nextState));
+      return;
+    }
+
+    if (["p", "div", "section", "article", "h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
+      if (text.length && !text.endsWith("\n")) {
+        pushText("\n", DEFAULT_FORMAT_STATE);
+      }
+      Array.from(element.childNodes).forEach((child) => traverse(child, nextState));
+      ensureNewline();
+      return;
+    }
+
+    Array.from(element.childNodes).forEach((child) => traverse(child, nextState));
+  };
+
+  traverse(body, DEFAULT_FORMAT_STATE);
+
+  return {
+    text,
+    styles,
+  };
+};
+
+const parseClipboardData = (clipboardData: DataTransfer | null): ClipboardFragment | null => {
+  if (!clipboardData) {
+    return null;
+  }
+
+  const html = clipboardData.getData("text/html");
+  if (html) {
+    const fragment = parseHtmlFragment(html);
+    if (fragment.text.trim().length > 0) {
+      return fragment;
+    }
+  }
+
+  const plain = clipboardData.getData("text/plain");
+  if (plain) {
+    return {
+      text: plain.replace(/\r\n?/g, "\n"),
+      styles: [],
+    };
+  }
+
+  return null;
+};
+
+const applyClipboardFragment = (textbox: fabric.Textbox, fragment: ClipboardFragment) => {
+  if (!fragment.text) {
+    return false;
+  }
+
+  const start = textbox.selectionStart ?? 0;
+  const end = textbox.selectionEnd ?? start;
+  const before = textbox.text.slice(0, start);
+  const after = textbox.text.slice(end);
+  const insertedText = fragment.text;
+
+  textbox.text = before + insertedText + after;
+  textbox.initDimensions();
+  textbox.setSelectionStyles({}, start, start + insertedText.length);
+
+  fragment.styles.forEach(({ start: runStart, end: runEnd, style }) => {
+    textbox.setSelectionStyles(style, start + runStart, start + runEnd);
+  });
+
+  const nextCursor = start + insertedText.length;
+  textbox.selectionStart = nextCursor;
+  textbox.selectionEnd = nextCursor;
+  if (textbox.hiddenTextarea) {
+    textbox.hiddenTextarea.value = textbox.text;
+  }
+
+  return insertedText.length > 0;
+};
 
 const buildEditor = ({
   save,
@@ -247,24 +552,24 @@ const buildEditor = ({
     const lines = textbox.text?.split(/\n/) || [];
 
     if (style === "none") {
-      textbox.text = lines
-        .map((line) => line.replace(/^\s*([-*•]|(\d+\.))\s+/u, ""))
-        .join("\n");
+      textbox.text = stripListPrefixes(textbox.text);
       return;
     }
 
+    let counter = 0;
     textbox.text = lines
-      .map((line, index) => {
-        const trimmed = line.trimStart();
-        if (!trimmed) {
+      .map((line) => {
+        const cleaned = line.replace(/^\s*([•\-*]|\d+\.)\s+/u, "");
+        if (!cleaned.trim()) {
           return "";
         }
 
         if (style === "bullet") {
-          return `• ${trimmed.replace(/^\s*([-*•]|(\d+\.))\s+/u, "")}`;
+          return `• ${cleaned.trimStart()}`;
         }
 
-        return `${index + 1}. ${trimmed.replace(/^\s*([-*•]|(\d+\.))\s+/u, "")}`;
+        counter += 1;
+        return `${counter}. ${cleaned.trimStart()}`;
       })
       .join("\n");
   };
@@ -785,6 +1090,70 @@ const buildEditor = ({
       });
       canvas.renderAll();
     },
+    clearFormatting: () => {
+      let updated = false;
+      canvas.getActiveObjects().forEach((object) => {
+        if (!isTextType(object.type)) {
+          return;
+        }
+
+        const textbox = object as fabric.Textbox;
+        const resetStyle = {
+          fontWeight: FONT_WEIGHT.toString(),
+          fontStyle: "normal",
+          underline: false,
+          linethrough: false,
+          fill: FILL_COLOR,
+          textBackgroundColor: "",
+          fontFamily: FONT_FAMILY,
+          fontSize: FONT_SIZE,
+        };
+
+        if (textbox.isEditing) {
+          const start = textbox.selectionStart ?? 0;
+          const end = textbox.selectionEnd ?? start;
+
+          if (start !== end) {
+            textbox.setSelectionStyles(resetStyle, start, end);
+          } else {
+            textbox.set({
+              fontWeight: FONT_WEIGHT,
+              fontStyle: "normal",
+              fill: FILL_COLOR,
+              textBackgroundColor: "",
+              fontFamily: FONT_FAMILY,
+              fontSize: FONT_SIZE,
+            });
+            textbox.setSelectionStyles(resetStyle, 0, textbox.text.length);
+            textbox.text = stripListPrefixes(textbox.text);
+            textbox.initDimensions();
+          }
+        } else {
+          textbox.set({
+            fontWeight: FONT_WEIGHT,
+            fontStyle: "normal",
+            fill: FILL_COLOR,
+            textBackgroundColor: "",
+            fontFamily: FONT_FAMILY,
+            fontSize: FONT_SIZE,
+          });
+          textbox.setSelectionStyles(resetStyle, 0, textbox.text.length);
+          textbox.text = stripListPrefixes(textbox.text);
+          textbox.initDimensions();
+        }
+
+        if (textbox.hiddenTextarea) {
+          textbox.hiddenTextarea.value = textbox.text;
+        }
+
+        updated = true;
+      });
+
+      if (updated) {
+        canvas.renderAll();
+        save();
+      }
+    },
     addCircle: () => {
       const object = new fabric.Circle({
         ...CIRCLE_OPTIONS,
@@ -1024,6 +1393,49 @@ export const useEditor = ({
     canvasHistory,
     setHistoryIndex,
   });
+
+  useEffect(() => {
+    if (!canvas) {
+      return;
+    }
+
+    const handleEditingEntered = (event: fabric.IEvent<Event>) => {
+      const textbox = event.target as fabric.Textbox | undefined;
+      if (!textbox || !textbox.hiddenTextarea) {
+        return;
+      }
+
+      const onPaste = (e: ClipboardEvent) => {
+        const fragment = parseClipboardData(e.clipboardData);
+        if (!fragment) {
+          return;
+        }
+
+        e.preventDefault();
+        const applied = applyClipboardFragment(textbox, fragment);
+        if (applied) {
+          textbox.canvas?.requestRenderAll();
+          save();
+        }
+      };
+
+      const textarea = textbox.hiddenTextarea;
+      textarea.addEventListener("paste", onPaste);
+
+      const cleanup = () => {
+        textarea.removeEventListener("paste", onPaste);
+        textbox.off("editing:exited", cleanup);
+      };
+
+      textbox.on("editing:exited", cleanup);
+    };
+
+    canvas.on("text:editing:entered", handleEditingEntered);
+
+    return () => {
+      canvas.off("text:editing:entered", handleEditingEntered);
+    };
+  }, [canvas, save]);
 
   const editor = useMemo(() => {
     if (canvas) {

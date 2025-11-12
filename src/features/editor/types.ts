@@ -253,6 +253,7 @@ export interface Editor {
   changeStrokeColor: (value: string) => void;
   changeStrokeDashArray: (value: number[]) => void;
   changeListType: (style: "none" | "bullet" | "number") => void;
+  clearFormatting: () => void;
   addCircle: () => void;
   addSoftRectangle: () => void;
   addRectangle: () => void;

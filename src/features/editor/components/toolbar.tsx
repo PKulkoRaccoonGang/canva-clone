@@ -21,6 +21,7 @@ import {
   List,
   ListOrdered,
   Minus,
+  Eraser,
 } from "lucide-react";
 
 import { isTextType } from "@/features/editor/utils";
@@ -29,7 +30,9 @@ import {
   ActiveTool,
   Editor,
   FONT_SIZE,
-  FONT_WEIGHT
+  FONT_WEIGHT,
+  FONT_FAMILY,
+  FILL_COLOR,
 } from "@/features/editor/types";
 
 import { cn } from "@/lib/utils";
@@ -340,6 +343,31 @@ export const Toolbar = ({
               )}
             >
               <FaStrikethrough className="size-4" />
+            </Button>
+          </Hint>
+        </div>
+      )}
+      {isText && (
+        <div className="flex items-center h-full justify-center">
+          <Hint label="Clear formatting" side="bottom" sideOffset={5}>
+            <Button
+              onClick={() => {
+                editor?.clearFormatting();
+                setProperties((current) => ({
+                  ...current,
+                  fontWeight: FONT_WEIGHT,
+                  fontStyle: "normal",
+                  fontLinethrough: false,
+                  fontUnderline: false,
+                  fontFamily: editor?.getActiveFontFamily() || FONT_FAMILY,
+                  fontSize: editor?.getActiveFontSize() || FONT_SIZE,
+                  fillColor: editor?.getActiveFillColor() || FILL_COLOR,
+                }));
+              }}
+              size="icon"
+              variant="ghost"
+            >
+              <Eraser className="size-4" />
             </Button>
           </Hint>
         </div>
