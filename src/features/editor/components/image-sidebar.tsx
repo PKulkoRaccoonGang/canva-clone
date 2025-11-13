@@ -93,7 +93,7 @@ export const ImageSidebar = ({
             Upload image
           </Button>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Після додавання зображення можна масштабувати та переміщувати його прямо на полотні.
+            After adding an image you can resize and move it directly on the canvas.
           </p>
         </div>
       </div>

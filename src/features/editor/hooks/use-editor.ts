@@ -32,6 +32,7 @@ import { useAutoResize } from "@/features/editor/hooks/use-auto-resize";
 import { useCanvasEvents } from "@/features/editor/hooks/use-canvas-events";
 import { useWindowEvents } from "@/features/editor/hooks/use-window-events";
 import { useLoadState } from "@/features/editor/hooks/use-load-state";
+import { generateResponsiveHtml } from "@/features/editor/export/html-export";
 
 type FormatState = {
   bold: boolean;
@@ -81,6 +82,7 @@ const normalizeColor = (value?: string | null) => {
 
 const applyElementStyles = (element: HTMLElement, state: FormatState) => {
   const updated = { ...state };
+
   const inlineStyle = element.style;
 
   const fontWeight = inlineStyle.fontWeight || element.getAttribute("font-weight");
@@ -414,6 +416,25 @@ const buildEditor = ({
     downloadFile(fileString, "json");
   };
 
+  const saveHtml = async () => {
+    const workspace = getWorkspace() as fabric.Rect | undefined;
+    const width = workspace?.width ?? canvas.getWidth();
+    const height = workspace?.height ?? canvas.getHeight();
+
+    const json = canvas.toJSON(JSON_KEYS);
+    await transformText(json.objects);
+
+    const html = await generateResponsiveHtml({
+      json,
+      width,
+      height,
+      backgroundColor: (workspace?.fill as string) || undefined,
+    });
+
+    const fileString = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+    downloadFile(fileString, "html");
+  };
+
   const loadJson = (json: string) => {
     const data = JSON.parse(json);
 
@@ -601,6 +622,7 @@ const buildEditor = ({
     saveJpg,
     saveSvg,
     saveJson,
+    saveHtml,
     loadJson,
     canUndo,
     canRedo,

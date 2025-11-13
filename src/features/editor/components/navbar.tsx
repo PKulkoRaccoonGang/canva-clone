@@ -151,6 +151,18 @@ export const Navbar = ({
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="flex items-center gap-x-2"
+                onClick={() => editor?.saveHtml()}
+              >
+                <CiFileOn className="size-8" />
+                <div>
+                  <p>HTML</p>
+                  <p className="text-xs text-muted-foreground">
+                    Standalone webpage with your design
+                  </p>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="flex items-center gap-x-2"
                 onClick={() => editor?.savePng()}
               >
                 <CiFileOn className="size-8" />
